@@ -1,0 +1,6 @@
+{
+  "name": "YouTube Script Prep",
+  "description": "Prepare, edit, and polish Hinglish/Hindi educational YouTube scripts with key rotation and historic archives.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
