@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AppDatabase
 import com.example.data.SavedScript
+import com.example.data.SavedNote
 import com.example.data.ScriptRepository
 import com.example.network.GeminiContent
 import com.example.network.GeminiGenerationConfig
@@ -42,6 +43,14 @@ class ScriptViewModel(application: Application) : AndroidViewModel(application) 
 
     // Room observable historical list
     val savedScripts: StateFlow<List<SavedScript>> = repository.allScripts
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+    // Notes list flow
+    val savedNotes: StateFlow<List<SavedNote>> = repository.allNotes
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -378,6 +387,107 @@ $currentDraft"""
     fun editAndSaveScript(script: SavedScript) {
         viewModelScope.launch {
             repository.insertScript(script)
+        }
+    }
+
+    // Notes Database operations
+    fun insertNote(note: SavedNote) {
+        viewModelScope.launch {
+            repository.insertNote(note)
+        }
+    }
+
+    fun deleteNote(note: SavedNote) {
+        viewModelScope.launch {
+            repository.deleteNote(note)
+        }
+    }
+
+    fun deleteNoteById(id: Int) {
+        viewModelScope.launch {
+            repository.deleteNoteById(id)
+        }
+    }
+
+    // JSON Export / Import backup operations
+    fun exportDatabaseToText(): String {
+        return try {
+            val root = org.json.JSONObject()
+            
+            // Scripts array
+            val scriptsArray = org.json.JSONArray()
+            savedScripts.value.forEach { script ->
+                val scriptObj = org.json.JSONObject()
+                scriptObj.put("topic", script.topic)
+                scriptObj.put("initialDraft", script.initialDraft)
+                scriptObj.put("finalScript", script.finalScript)
+                scriptObj.put("linesCount", script.linesCount)
+                scriptObj.put("promptUsed", script.promptUsed)
+                scriptObj.put("timestamp", script.timestamp)
+                scriptsArray.put(scriptObj)
+            }
+            root.put("saved_scripts", scriptsArray)
+            
+            // Notes array
+            val notesArray = org.json.JSONArray()
+            savedNotes.value.forEach { note ->
+                val noteObj = org.json.JSONObject()
+                noteObj.put("topic", note.topic)
+                noteObj.put("content", note.content)
+                noteObj.put("timestamp", note.timestamp)
+                notesArray.put(noteObj)
+            }
+            root.put("saved_notes", notesArray)
+            
+            root.toString(4) // human-readable indent
+        } catch (e: Exception) {
+            e.printStackTrace()
+            ""
+        }
+    }
+
+    fun importDatabaseFromJson(jsonString: String): Boolean {
+        return try {
+            val root = org.json.JSONObject(jsonString)
+            
+            // Import scripts
+            val scriptsArray = root.optJSONArray("saved_scripts")
+            if (scriptsArray != null) {
+                viewModelScope.launch {
+                    for (i in 0 until scriptsArray.length()) {
+                        val obj = scriptsArray.getJSONObject(i)
+                        val script = SavedScript(
+                            topic = obj.optString("topic", ""),
+                            initialDraft = obj.optString("initialDraft", ""),
+                            finalScript = obj.optString("finalScript", ""),
+                            linesCount = obj.optInt("linesCount", 10),
+                            promptUsed = obj.optString("promptUsed", ""),
+                            timestamp = obj.optLong("timestamp", System.currentTimeMillis())
+                        )
+                        repository.insertScript(script)
+                    }
+                }
+            }
+            
+            // Import notes
+            val notesArray = root.optJSONArray("saved_notes")
+            if (notesArray != null) {
+                viewModelScope.launch {
+                    for (i in 0 until notesArray.length()) {
+                        val obj = notesArray.getJSONObject(i)
+                        val note = SavedNote(
+                            topic = obj.optString("topic", ""),
+                            content = obj.optString("content", ""),
+                            timestamp = obj.optLong("timestamp", System.currentTimeMillis())
+                        )
+                        repository.insertNote(note)
+                    }
+                }
+            }
+            true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
         }
     }
 
